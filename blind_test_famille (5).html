@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <title>Blind Test Familial 🎵</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body { font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif; background: #0f172a; color: #e5e7eb; margin:0; padding:12px; text-align:center; }
+    h1 { font-size: clamp(22px, 6vw, 32px); margin-bottom: 8px; }
+    p { font-size: clamp(14px, 4vw, 18px); }
+    .card { background:#020617; border-radius:18px; padding:16px; max-width:100%; margin:12px auto; box-shadow:0 10px 30px rgba(0,0,0,0.4); }
+    button { background:#6366f1; border:none; color:white; padding:14px; border-radius:14px; font-size:16px; cursor:pointer; margin:6px 0; width:100%; }
+    input, select { padding:12px; border-radius:12px; border:none; margin:6px 0; width:100%; font-size:16px; }
+    ul { list-style:none; padding:0; margin:0; }
+    li { margin:8px 0; font-size:16px; }
+    @media (min-width:768px){ .card{max-width:600px;} button,input,select{width:auto;padding:12px 18px;} }
+  </style>
+</head>
+<body>
+  <div id="roleSelect" class="card">
+    <h2>Choisir un rôle</h2>
+    <button onclick="setRole('animateur')">🎤 Animateur</button>
+    <button onclick="setRole('joueur')">🎧 Joueur</button>
+  </div>
+
+  <div id="animateur" style="display:none;">
+    <h1>🎧 Blind Test - Animateur</h1>
+
+    <div class="card">
+      <h2>Code de connexion</h2>
+      <input type="text" id="gameCodeInput" placeholder="Entrez un code pour les joueurs" />
+      <button onclick="setGameCode()">🔑 Définir le code</button>
+      <p id="currentGameCode">Aucun code défini</p>
+    </div>
+
+    <div class="card">
+      <h2>Ajouter des musiques</h2>
+      <input type="file" id="fileInput" accept="audio/*" multiple />
+      <input type="text" id="categoryInput" placeholder="Catégorie (ex: Disney, Années 80)" />
+      <button onclick="addSongsWithCategory()">Ajouter avec catégorie</button>
+      <ul id="songList"></ul>
+    </div>
+
+    <div class="card">
+      <h2>Équipes</h2>
+      <ul id="teamList"></ul>
+      <button onclick="removeTeam()">🗑️ Supprimer la dernière équipe</button>
+    </div>
+
+    <div class="card">
+      <h2>Ajouter des points</h2>
+      <div id="pointsControls"></div>
+    </div>
+
+    <div class="card">
+      <h2>Blind Test</h2>
+      <label>⏱️ Durée :</label>
+      <select id="timerSelect">
+        <option value="10">10 secondes</option>
+        <option value="20" selected>20 secondes</option>
+        <option value="30">30 secondes</option>
+      </select>
+      <select id="categorySelect"></select>
+      <button onclick="playSelected()">▶️ Catégorie choisie</button>
+      <button onclick="playRandom()">🎲 Catégorie surprise</button>
+      <div id="countdown" style="font-size:32px;margin:10px;">⏱️ 20</div>
+      <audio id="player"></audio>
+      <p id="currentSong">Aucune musique</p>
+      <button onclick="removeSong()">🗑️ Supprimer la dernière musique</button>
+      <button onclick="showPlayedSongs()">📜 Chansons passées</button>
+      <ul id="playedSongList"></ul>
+    </div>
+
+    <div class="card" id="playerView">
+      <h2>Vue Joueurs</h2>
+      <div id="playerContainer"></div>
+    </div>
+
+    <div class="card">
+      <h2>Scores</h2>
+      <ul id="scoreList"></ul>
+      <button onclick="showFinal()">🏆 Fin de partie</button>
+    </div>
+  </div>
+
+  <div id="joueur" style="display:none;">
+    <h1>🎧 Blind Test</h1>
+    <p>Entrez le code de connexion :</p>
+    <input type="text" id="playerGameCode" placeholder="Code fourni par l'animateur" />
+    <button onclick="joinGame()">✅ Rejoindre le jeu</button>
+    <div id="playerSetup" style="display:none;">
+      <p>Entrez le nom de votre équipe :</p>
+      <input type="text" id="playerTeamName" placeholder="Nom de votre équipe" />
+      <button onclick="addPlayerTeam()">✅ Valider</button>
+    </div>
+    <p id="playerInfo">En attente de la musique…</p>
+    <div id="finalPlayer" style="display:none;"></div>
+  </div>
+
+<script>
+  let songs = {};
+  let teams = [];
+  let currentIndex = null;
+  let autoPlayInterval = null;
+  let autoPlayCount = 0;
+  let playedSongs = [];
+  let players = [];
+  let gameCode = '';
+
+  function setRole(role){
+    document.getElementById('roleSelect').style.display='none';
+    document.getElementById(role).style.display='block';
+    if(role==='animateur'){ showPlayerViews(); renderPointsControls(); }
+  }
+
+  const fileInput=document.getElementById('fileInput');
+  const songList=document.getElementById('songList');
+  const categorySelect=document.getElementById('categorySelect');
+  const player=document.getElementById('player');
+  const currentSong=document.getElementById('currentSong');
+  const playedSongList=document.getElementById('playedSongList');
+  const playerContainer=document.getElementById('playerContainer');
+  const pointsControls=document.getElementById('pointsControls');
+
+  function setGameCode(){
+    const codeInput = document.getElementById('gameCodeInput').value.trim();
+    if(!codeInput) return alert('Entrez un code valide !');
+    gameCode = codeInput;
+    document.getElementById('currentGameCode').textContent = `Code actuel : ${gameCode}`;
+  }
+
+  function joinGame(){
+    const enteredCode = document.getElementById('playerGameCode').value.trim();
+    if(enteredCode !== gameCode) return alert('Code incorrect !');
+    document.getElementById('playerGameCode').parentElement.style.display='none';
+    document.getElementById('playerSetup').style.display='block';
+  }
+
+  function showPlayerViews(){
+    playerContainer.innerHTML = '';
+    players.forEach(p => {
+      const div = document.createElement('div');
+      div.textContent = `🧑‍🤝‍🧑 ${p}`;
+      playerContainer.appendChild(div);
+    });
+  }
+
+  function renderPointsControls(){
+    pointsControls.innerHTML='';
+    teams.forEach((team,i)=>{
+      const div=document.createElement('div');
+      div.innerHTML = `${team.name} : <button onclick='addPoints(${i},1)'>+1</button> <button onclick='addPoints(${i},2)'>+2</button> <button onclick='addPoints(${i},3)'>+3</button>`;
+      pointsControls.appendChild(div);
+    });
+  }
+
+  function addPoints(teamIndex, points){
+    teams[teamIndex].score += points;
+    renderTeams();
+    renderPointsControls();
+  }
+
+  function addSongsWithCategory(){
+    const cat=document.getElementById('categoryInput').value || 'Autres';
+    if(!songs[cat]) songs[cat]=[];
+    for(const file of fileInput.files){ songs[cat].push(file); }
+    renderSongs();
+  }
+
+  function removeSong(){
+    const cat = categorySelect.value;
+    if(songs[cat] && songs[cat].length>0){ songs[cat].pop(); renderSongs(); }
+  }
+
+  function renderSongs(){
+    songList.innerHTML='';
+    categorySelect.innerHTML='';
+    Object.keys(songs).forEach(cat=>{
+      const li=document.createElement('li'); li.textContent=`📂 ${cat} (${songs[cat].length} musiques)`; songList.appendChild(li);
+      const option=document.createElement('option'); option.value=cat; option.textContent=cat; categorySelect.appendChild(option);
+    });
+  }
+
+  function addPlayerTeam(){
+    const input=document.getElementById('playerTeamName');
+    if(!input.value) return alert('Entrez un nom d\'équipe');
+    teams.push({name:input.value,score:0});
+    players.push(input.value);
+    input.value='';
+    alert('Équipe ajoutée !');
+    renderTeams();
+    showPlayerViews();
+    renderPointsControls();
+  }
+
+  function removeTeam(){ if(teams.length>0){ teams.pop(); players.pop(); renderTeams(); showPlayerViews(); renderPointsControls(); } }
+
+  function renderTeams(){
+    const teamList=document.getElementById('teamList'); teamList.innerHTML='';
+    const scoreList=document.getElementById('scoreList'); scoreList.innerHTML='';
+    teams.forEach((team,i)=>{
+      const li=document.createElement('li'); li.textContent=team.name; teamList.appendChild(li);
+      const scoreLi=document.createElement('li'); scoreLi.innerHTML=`${team.name} : ${team.score} pts <button onclick="addPoints(${i},1)">+1</button> <button onclick="addPoints(${i},2)">+2</button> <button onclick="addPoints(${i},3)">+3</button>`; scoreList.appendChild(scoreLi);
+    });
+  }
+
+  function playSelected(){
+    autoPlayCount = 0;
+    playedSongs = [];
+    autoPlayCategory(categorySelect.value, 10);
+  }
+
+  function autoPlayCategory(cat, count){
+    if(!songs[cat] || songs[cat].length===0) return alert('Pas de musique dans cette catégorie !');
+    autoPlayCount = 0;
+    clearInterval(autoPlayInterval);
+    autoPlayInterval = setInterval(()=>{
+      if(autoPlayCount>=count){ clearInterval(autoPlayInterval); return; }
+      playFromCategory(cat,false);
+      autoPlayCount++;
+    }, Number(document.getElementById('timerSelect').value)*1000 + 500);
+  }
+
+  function playRandom(){ const cats=Object.keys(songs); const cat=cats[Math.floor(Math.random()*cats.length)]; playFromCategory(cat,true); }
+
+  function playFromCategory(cat,surprise){
+    if(!songs[cat] || songs[cat].length===0) return;
+    currentIndex=Math.floor(Math.random()*songs[cat].length); const song=songs[cat][currentIndex];
+    playedSongs.push(song.name);
+    const duration=Number(document.getElementById('timerSelect').value);
+    let timeLeft=duration;
+    const url=URL.createObjectURL(song); player.src=url; player.currentTime=0; player.play();
+    const countdown=document.getElementById('countdown'); countdown.textContent=`⏱️ ${timeLeft}`;
+    const interval=setInterval(()=>{timeLeft--; countdown.textContent=`⏱️ ${timeLeft}`; if(timeLeft<=0) clearInterval(interval);},1000);
+    setTimeout(()=>{player.pause(); clearInterval(interval);},duration*1000);
+    currentSong.textContent=surprise ? '🎲 Catégorie surprise' : `🎵 ${song.name}`;
+  }
+
+  function showPlayedSongs(){
+    playedSongList.innerHTML='';
+    playedSongs.forEach(name=>{
+      const li=document.createElement('li'); li.textContent=name; playedSongList.appendChild(li);
+    });
+  }
+
+  function showFinal(){
+    const sorted=[...teams].sort((a,b)=>b.score-a.score);
+    let html='<div class="card"><h2>🏆 Classement final</h2>';
+    sorted.forEach((team,i)=>{const medal=i===0?'🥇':i===1?'🥈':i===2?'🥉':'🎵'; html+=`<p style="font-size:20px">${medal} ${i+1}. ${team.name} — ${team.score} pts</p>`;});
+    html+='<button onclick="location.reload()">🔄 Nouvelle partie</button></div>';
+    document.getElementById('animateur').innerHTML=html;
+    const playerFinal=document.getElementById('finalPlayer'); if(playerFinal){playerFinal.innerHTML=html; playerFinal.style.display='block'; document.getElementById('playerInfo').style.display='none';}
+  }
+</script>
+</body>
+</html>
